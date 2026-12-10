@@ -1,0 +1,16 @@
+name: laplacepad
+services:
+  backend:
+    build: ./backend
+    ports: ["13060:13060"]
+    volumes:
+      - ./cpp:/workspace/cpp
+      - ./data-run:/workspace/data-run
+    environment:
+      稳网目录: /workspace
+      求解耗时上限毫秒: "20000"
+      净安耗时上限毫秒: "45000"
+  frontend:
+    build: ./frontend
+    ports: ["8060:80"]
+    depends_on: [backend]

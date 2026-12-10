@@ -1,0 +1,5 @@
+data-run/
+cpp/build-*/
+frontend/node_modules/
+frontend/dist/
+*.o

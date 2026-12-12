@@ -57,6 +57,7 @@ struct RunReport {
   GateResult gate_l2;
   GateResult gate_time;
   std::string summary_zh;
+  std::string pair_note_zh;  // 两行判定
   std::string relax_zh;
 };
 

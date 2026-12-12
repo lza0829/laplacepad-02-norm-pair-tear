@@ -43,6 +43,12 @@ std::vector<CaseSpec> all_cases() {
   add({"bypass_residual", "余量旁路演练", 16, 16, 0, 1, 0, 1, FieldKind::SineMode,
        RelaxKind::Jacobi, 1.0, 30, 1e-12, 1e-2, 1e-2, false, true, false, 1.0});
 
+  add({"sine_torn", "正弦拧花", 12, 12, 0, 1, 0, 1, FieldKind::SineMode,
+       RelaxKind::GaussSeidel, 1.0, 400, 1.7e-3, 7e-3, 1.5e-3, false, false, false, 1.0});
+
+  add({"quad_torn", "二次拧花", 12, 12, 0, 1, 0, 1, FieldKind::PoissonQuad,
+       RelaxKind::GaussSeidel, 1.0, 400, 3.5e-3, 1e-4, 2e-4, false, false, false, 1.0});
+
   return v;
 }
 

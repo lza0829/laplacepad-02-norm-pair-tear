@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { packageVerdict } from "./verdict.js";
 
 /** 底区四页：不用顶栏多签，也不做左轨目录 */
 const DETAIL = [
@@ -91,9 +92,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [drillResult, setDrillResult] = useState(null);
+  const [closeResult, setCloseResult] = useState(null);
 
   const solve = last?.最近求解;
-  const asan = last?.最近净安;
   const samples = solve?.场抽样 || [];
   const sw = solve?.场抽样宽 || 0;
   const sh = solve?.场抽样高 || 0;
@@ -105,33 +106,41 @@ export default function App() {
 
   const refresh = useCallback(async () => {
     setErr("");
-    const [st, cat, lt, ex] = await Promise.all([
-      api("/api/status"),
-      api("/api/catalog"),
-      api("/api/last"),
-      api("/api/export"),
-    ]);
+    const [st, cat] = await Promise.all([api("/api/status"), api("/api/catalog")]);
     setStatus(st);
     setCatalog(cat);
+  }, []);
+
+  // 选中工况即取该工况账目：连同「同一轮」的门闩与摘录一起回来，避免本地拼。
+  const loadCase = useCallback(async (cid) => {
+    const lt = await api(`/api/last?编号=${encodeURIComponent(cid)}`);
     setLast(lt);
     setGates(lt.门闩);
-    setExportText(ex.文本 || "");
+    setExportText(lt.摘录 || "");
   }, []);
 
   useEffect(() => {
     refresh().catch((e) => setErr(String(e.message || e)));
   }, [refresh]);
 
+  useEffect(() => {
+    loadCase(caseId).catch((e) => setErr(String(e.message || e)));
+  }, [caseId, loadCase]);
+
+  const refreshCase = useCallback(async () => {
+    await refresh();
+    await loadCase(caseId);
+  }, [refresh, loadCase, caseId]);
+
   const runSolve = async () => {
     setBusy(true);
     setErr("");
     try {
-      const r = await api("/api/solve", {
+      await api("/api/solve", {
         method: "POST",
         body: JSON.stringify({ 编号: caseId }),
       });
-      setGates(r.门闩);
-      await refresh();
+      await refreshCase();
     } catch (e) {
       setErr(String(e.message || e));
     } finally {
@@ -143,12 +152,11 @@ export default function App() {
     setBusy(true);
     setErr("");
     try {
-      const r = await api("/api/asan", {
+      await api("/api/asan", {
         method: "POST",
         body: JSON.stringify({ 编号: caseId }),
       });
-      setGates(r.门闩);
-      await refresh();
+      await refreshCase();
     } catch (e) {
       setErr(String(e.message || e));
     } finally {
@@ -165,9 +173,8 @@ export default function App() {
         body: JSON.stringify({ 编号: drillId }),
       });
       setDrillResult(r);
-      setGates(r.门闩);
       setDetail("习阵");
-      await refresh();
+      await refreshCase();
     } catch (e) {
       setErr(String(e.message || e));
     } finally {
@@ -176,6 +183,7 @@ export default function App() {
   };
 
   const g = gates || {};
+  const verdict = packageVerdict(last || {});
 
   const detailBody = () => {
     if (detail === "边载") {
@@ -240,17 +248,19 @@ export default function App() {
           <div>
             <h4>净安闸</h4>
             <ul className="plain">
-              <li>净安：{asan ? (asan.安检净 ? "净" : "红") : "未跑"}</li>
+              <li>净安：{verdict.asanLabel}</li>
               <li>
                 净安耗时：
-                {asan?.耗时毫秒 != null ? `${Number(asan.耗时毫秒).toFixed(1)} ms` : "—"}
+                {verdict.asan?.耗时毫秒 != null
+                  ? `${Number(verdict.asan.耗时毫秒).toFixed(1)} ms`
+                  : "—"}
               </li>
               <li>
                 松弛耗时：
                 {solve?.耗时毫秒 != null ? `${Number(solve.耗时毫秒).toFixed(1)} ms` : "—"}
               </li>
             </ul>
-            <p className="hint">{asan?.安检说明 || "按「跑净安」后更新。"}</p>
+            <p className="hint">{verdict.asan?.安检说明 || "需在本轮同工况跑净安才计入；非同轮则不计。"}</p>
           </div>
         </div>
       );
@@ -304,12 +314,23 @@ export default function App() {
         <div>
           <h4>班次栏</h4>
           <ul className="plain">
+            <li>当前轮：{status?.当前轮号 ? `第 ${status.当前轮号} 轮 · ${status.当前轮工况}` : "未开轮"}</li>
             <li>求解 {status?.求解次数 ?? 0}</li>
             <li>净安 {status?.净安次数 ?? 0}</li>
             <li>习阵 {status?.习阵次数 ?? 0}</li>
             <li>普通二进制 {status?.普通二进制就绪 ? "就绪" : "缺"}</li>
             <li>净化二进制 {status?.净化二进制就绪 ? "就绪" : "缺"}</li>
           </ul>
+          {closeResult ? (
+            <p className={closeResult.收工 ? "hint ok" : "hint"}>
+              {closeResult.收工 ? "本轮跑过" : "本轮不算跑过"}：求解 +
+              {closeResult.增量?.求解次数 ?? 0} · 净安 +
+              {closeResult.增量?.净安次数 ?? 0} · 习阵 +
+              {closeResult.增量?.习阵次数 ?? 0}
+            </p>
+          ) : (
+            <p className="hint">开轮后跑松弛、净安、习阵，再点收工对三计数。</p>
+          )}
         </div>
         <div>
           <h4>网况摘录</h4>
@@ -341,7 +362,52 @@ export default function App() {
             className="act"
             disabled={busy}
             onClick={async () => {
-              const ex = await api("/api/export");
+              setBusy(true);
+              try {
+                await api("/api/round/open", {
+                  method: "POST",
+                  body: JSON.stringify({ 编号: caseId }),
+                });
+                setCloseResult(null);
+                await refreshCase();
+              } catch (e) {
+                setErr(String(e.message || e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            开轮
+          </button>
+          <button
+            type="button"
+            className="act"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const r = await api("/api/round/close", {
+                  method: "POST",
+                  body: JSON.stringify({}),
+                });
+                setCloseResult(r);
+                setDetail("班次");
+                await refresh();
+              } catch (e) {
+                setErr(String(e.message || e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            收工
+          </button>
+          <button
+            type="button"
+            className="act"
+            disabled={busy}
+            onClick={async () => {
+              const ex = await api(`/api/export?编号=${encodeURIComponent(caseId)}`);
               setExportText(ex.文本 || "");
               setDetail("班次");
             }}
@@ -375,7 +441,10 @@ export default function App() {
       <section className="hero">
         <HeatField samples={samples} w={sw} h={sh} title={currentCase?.标题 || "未选"} />
         <aside className="verdict" aria-label="裁决带">
-          <div className="v-head">裁决</div>
+          <div className="v-head">
+            裁决
+            {verdict.round != null ? <small>第 {verdict.round} 轮</small> : null}
+          </div>
           <div className="v-item">
             <span>余量屏</span>
             <Stamp ok={solve ? !!solve.余量通过 : null}>
@@ -399,15 +468,27 @@ export default function App() {
             </Stamp>
           </div>
           <div className="v-item">
+            <span>范数两行</span>
+            <Stamp ok={solve ? verdict.pair.sameRound : null}>
+              {verdict.pair.verdict}
+            </Stamp>
+          </div>
+          <div className="v-item">
             <span>净安闸</span>
-            <Stamp ok={asan ? !!asan.安检净 : null}>
-              {asan ? (asan.安检净 ? "净" : "红") : "—"}
+            <Stamp ok={verdict.asan ? !!verdict.asan.安检净 : null}>
+              {verdict.asanLabel}
             </Stamp>
           </div>
           <div className="v-item">
             <span>耗时</span>
             <Stamp ok={g.求解耗时 ? !!g.求解耗时.通过 : solve ? !!solve.耗时通过 : null}>
               {solve?.耗时毫秒 != null ? `${Number(solve.耗时毫秒).toFixed(0)} ms` : "—"}
+            </Stamp>
+          </div>
+          <div className="v-item">
+            <span>整包</span>
+            <Stamp ok={last ? !!verdict.packageOk : null}>
+              {last ? (verdict.packageOk ? "齐" : "未齐") : "—"}
             </Stamp>
           </div>
           <p className="v-note">{solve?.摘要 || status?.说明 || ""}</p>

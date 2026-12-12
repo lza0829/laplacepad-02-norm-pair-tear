@@ -244,11 +244,20 @@ body {
 }
 
 .v-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
   font-size: 0.72rem;
   letter-spacing: 0.22em;
   color: var(--mute);
   border-bottom: 1px solid var(--rule);
   padding-bottom: 0.4rem;
+}
+
+.v-head small {
+  letter-spacing: 0.05em;
+  font-size: 0.68rem;
+  color: var(--ink);
 }
 
 .v-item {
@@ -363,6 +372,10 @@ body {
   color: var(--mute);
   font-size: 0.82rem;
   line-height: 1.45;
+}
+
+.hint.ok {
+  color: var(--ok);
 }
 
 .inline-row {

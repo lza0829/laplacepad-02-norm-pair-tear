@@ -28,6 +28,8 @@ static void print_kv(const laplacepad::RunReport& r, const laplacepad::CaseSpec&
   std::cout << "最大对照通过=" << (r.gate_error.ok ? "是" : "否") << "\n";
   std::cout << "二范对照误差=" << r.l2_err << "\n";
   std::cout << "二范对照通过=" << (r.gate_l2.ok ? "是" : "否") << "\n";
+  std::cout << "两行同轮=" << ((r.gate_error.ok && r.gate_l2.ok) ? "是" : "否") << "\n";
+  std::cout << "对读判定=" << r.pair_note_zh << "\n";
   std::cout << "耗时毫秒=" << r.elapsed_ms << "\n";
   std::cout << "耗时通过=" << (r.gate_time.ok ? "是" : "否") << "\n";
   std::cout << "净化编译=" << (r.asan_build ? "是" : "否") << "\n";

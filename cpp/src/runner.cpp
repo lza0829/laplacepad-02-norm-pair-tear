@@ -97,9 +97,22 @@ RunReport run_case(const CaseSpec& spec, double time_limit_ms, bool asan_build) 
   rep.overall_ok = rep.gate_residual.ok && rep.gate_error.ok && rep.gate_l2.ok &&
                    rep.gate_time.ok && !spec.force_oob && !spec.expect_diverge;
 
+  // 范数对读：同一轮结论，两行须同时绿。
+  const bool max_ok = rep.gate_error.ok;
+  const bool l2_ok = rep.gate_l2.ok;
+  if (max_ok && l2_ok) {
+    rep.pair_note_zh = "两行在同一轮里一起是绿的";
+  } else if (max_ok && !l2_ok) {
+    rep.pair_note_zh = "两行拧在一起（最大绿·二范红）";
+  } else if (!max_ok && l2_ok) {
+    rep.pair_note_zh = "两行拧在一起（最大红·二范绿）";
+  } else {
+    rep.pair_note_zh = "两行俱红";
+  }
+
   std::ostringstream oss;
   if (rep.overall_ok) {
-    oss << "工况「" << spec.title_zh << "」四门同过（" << rep.relax_zh << "·" << rep.iters << " 轮）";
+    oss << "工况「" << spec.title_zh << "」整包过（" << rep.relax_zh << "·" << rep.iters << " 轮·两行同绿）";
   } else {
     oss << "工况「" << spec.title_zh << "」未齐";
     if (!rep.gate_residual.ok) oss << "；余量红";
@@ -108,6 +121,7 @@ RunReport run_case(const CaseSpec& spec, double time_limit_ms, bool asan_build) 
     if (!rep.gate_time.ok) oss << "；耗时红";
     if (spec.force_oob) oss << "；触发越界写";
     if (spec.expect_diverge) oss << "；加速因子烫手";
+    oss << "；" << rep.pair_note_zh;
   }
   rep.summary_zh = oss.str();
   return rep;

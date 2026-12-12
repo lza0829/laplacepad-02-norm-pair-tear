@@ -25,7 +25,8 @@ static double source_at(FieldKind kind, double x, double y) {
       return 4.0;
     case FieldKind::SineMode: {
       const double pi = 3.141592653589793;
-      return 2.0 * pi * pi * std::sin(pi * x) * std::sin(pi * y);
+      // u = sin(pi x) sin(pi y)  =>  Δu = -2 pi^2 sin(pi x) sin(pi y)
+      return -2.0 * pi * pi * std::sin(pi * x) * std::sin(pi * y);
     }
     case FieldKind::ZeroInterior:
       return 0.0;
